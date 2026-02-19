@@ -2,33 +2,92 @@
 
 Python demo for the Waveshare 7.5-inch black/white e-Paper display (V2, 800×480) connected via the Waveshare e-Paper Driver HAT to a Raspberry Pi 5.
 
+Supports both **Raspberry Pi OS (Bookworm)** and **Ubuntu 24.04+** on Raspberry Pi 5.
+
+## Quick Start for Ubuntu
+
+If you're running Ubuntu on Raspberry Pi 5 (like Ubuntu 24.04 with kernel 6.17+), follow this streamlined setup:
+
+```bash
+# 1. Enable SPI
+echo "dtparam=spi=on" | sudo tee -a /boot/firmware/config.txt
+sudo reboot
+
+# 2. Install dependencies (use RPi.GPIO, lgpio is problematic on Ubuntu)
+sudo apt-get update
+sudo apt-get install -y python3-pip python3-pil python3-numpy python3-gpiozero python3-dev git
+sudo pip3 install RPi.GPIO spidev --break-system-packages
+
+# 3. Set up GPIO permissions
+sudo usermod -a -G dialout,gpio $USER
+getent group gpio || sudo groupadd -f --system gpio
+echo 'SUBSYSTEM=="gpio", KERNEL=="gpiochip*", GROUP="gpio", MODE="0660"' | sudo tee /etc/udev/rules.d/90-gpio.rules
+echo 'SUBSYSTEM=="spidev", GROUP="dialout", MODE="0660"' | sudo tee -a /etc/udev/rules.d/90-gpio.rules
+sudo udevadm control --reload-rules && sudo udevadm trigger
+
+# 4. Clone Waveshare library and link it
+cd ~
+git clone https://github.com/waveshare/e-Paper.git
+cd ~/waveshare_pi5_eInk_test
+mkdir -p lib
+ln -s ~/e-Paper/RaspberryPi_JetsonNano/python/lib/waveshare_epd lib/waveshare_epd
+
+# 5. Reboot to apply group changes
+sudo reboot
+
+# 6. Run the demo
+cd ~/waveshare_pi5_eInk_test
+sudo python3 demo.py
+```
+
 ## Hardware
 
 - **Panel**: Waveshare 7.5" B/W e-Paper V2 (075BN-T7-D2)
 - **Resolution**: 800 × 480 pixels, 2-grey (black & white)
 - **Interface**: SPI (mode 0)
 - **HAT**: Waveshare e-Paper Driver HAT
-- **Host**: Raspberry Pi 5 (Bookworm 64-bit)
+- **Host**: Raspberry Pi 5 (Ubuntu 24.04+ or Raspberry Pi OS Bookworm)
 - **Driver IC**: UC8179 / GD7965
 
 ## Prerequisites (on Raspberry Pi)
 
+> **Note**: These instructions cover both **Raspberry Pi OS (Bookworm)** and **Ubuntu 24.04+** on Raspberry Pi 5. Ubuntu-specific notes are marked with 🐧.
+
 ### 1. Enable SPI
+
+**Raspberry Pi OS:**
 ```bash
 sudo raspi-config
 # Navigate to: Interfacing Options → SPI → Yes
 sudo reboot
 ```
 
-Verify SPI is available:
+**🐧 Ubuntu:**
+```bash
+# Check if SPI is enabled
+ls -l /boot/firmware/config.txt 2>/dev/null || ls -l /boot/config.txt
+
+# Edit the config file (location varies)
+sudo nano /boot/firmware/config.txt  # Ubuntu 24.04+
+# OR
+sudo nano /boot/config.txt           # Older Ubuntu
+
+# Ensure these lines are present and uncommented:
+# dtparam=spi=on
+
+# Save and reboot
+sudo reboot
+```
+
+Verify SPI is available (both OS):
 ```bash
 ls /dev/spi*
 # Should show: /dev/spidev0.0 and /dev/spidev0.1
 ```
 
-### 2. Install Python dependencies and lgpio library
+### 2. Install Python dependencies and GPIO library
 
-**Raspberry Pi 5 / Bookworm**: Install required packages:
+**Raspberry Pi OS (Bookworm):**
 
 ```bash
 sudo apt-get update
@@ -41,7 +100,52 @@ sudo pip3 install spidev --break-system-packages
 python3 -c "import lgpio; print('lgpio imported successfully')"
 ```
 
-**If you get GPIO errors even with sudo**, the lgpio library may need reinstallation:
+**🐧 Ubuntu 24.04+ (Recommended: Use RPi.GPIO):**
+
+On Ubuntu, lgpio is often problematic. Use RPi.GPIO instead:
+
+```bash
+sudo apt-get update
+sudo apt-get install -y python3-pip python3-pil python3-numpy python3-gpiozero python3-dev
+
+# Install RPi.GPIO (works reliably on Ubuntu + Pi 5)
+sudo pip3 install RPi.GPIO --break-system-packages
+
+# Install spidev
+sudo pip3 install spidev --break-system-packages
+
+# Add your user to dialout and gpio groups (IMPORTANT for Ubuntu)
+sudo usermod -a -G dialout,gpio $USER
+
+# Check if groups exist and create if needed
+getent group gpio || sudo groupadd -f --system gpio
+
+# Set permissions for GPIO and SPI devices
+sudo chown root:gpio /dev/gpiochip*
+sudo chmod g+rw /dev/gpiochip*
+sudo chown root:dialout /dev/spidev*
+sudo chmod g+rw /dev/spidev*
+
+# Make permissions persistent (create udev rule)
+echo 'SUBSYSTEM=="gpio", KERNEL=="gpiochip*", GROUP="gpio", MODE="0660"' | sudo tee /etc/udev/rules.d/90-gpio.rules
+echo 'SUBSYSTEM=="spidev", GROUP="dialout", MODE="0660"' | sudo tee -a /etc/udev/rules.d/90-gpio.rules
+
+# Reload udev rules
+sudo udevadm control --reload-rules
+sudo udevadm trigger
+
+# Log out and back in for group changes to take effect
+# Or reboot:
+sudo reboot
+```
+
+After reboot, verify:
+```bash
+groups | grep -E 'gpio|dialout'  # Should show both groups
+python3 -c "import RPi.GPIO; print('RPi.GPIO imported successfully')"
+```
+
+**If you get GPIO errors even with sudo** (Raspberry Pi OS only):
 
 ```bash
 # Remove and reinstall lgpio
@@ -54,22 +158,44 @@ ls -l /dev/gpiochip*
 # Verify the current user has GPIO access
 groups | grep gpio || echo "User not in gpio group"
 
-# Add user to gpio group if needed (then reboot)
+# Add user to gpio group if needed (then logout/login or reboot)
 sudo usermod -a -G gpio $USER
 ```
 
-**Alternative: Use pigpio** (if lgpio continues to fail):
+**Alternative solutions if lgpio fails:**
+
+**Option A: Compile pigpio from source** (Bookworm doesn't have pigpio in repos):
 
 ```bash
-# Install pigpio daemon
-sudo apt-get install -y pigpio python3-pigpio
+# Download and compile pigpio
+cd ~
+wget https://github.com/joan2937/pigpio/archive/master.zip
+unzip master.zip
+cd pigpio-master
+make
+sudo make install
+cd ..
 
-# Enable and start pigpiod service
-sudo systemctl enable pigpiod
-sudo systemctl start pigpiod
+# Install Python bindings
+sudo pip3 install pigpio --break-system-packages
 
-# Set gpiozero to use pigpio
-export GPIOZERO_PIN_FACTORY=pigpio
+# Start pigpio daemon
+sudo pigpiod
+
+# Make it start on boot
+sudo systemctl enable pigpiod 2>/dev/null || echo "Add to rc.local instead"
+
+# Run demo with pigpio
+sudo GPIOZERO_PIN_FACTORY=pigpio python3 demo.py
+```
+
+**Option B: Use RPi.GPIO (legacy, but stable)**:
+
+```bash
+# Install RPi.GPIO
+sudo apt-get install -y python3-rpi.gpio
+
+# gpiozero will automatically use RPi.GPIO if available
 ```
 
 **Older Raspberry Pi models**: If you need to compile lg from source:
@@ -188,6 +314,28 @@ This will check SPI, GPIO chips, Python packages, and pin factories, then provid
 
 If you see errors like "Unable to load any default pin factory" even with sudo:
 
+**🐧 For Ubuntu users**: Use RPi.GPIO (most reliable):
+```bash
+# Install RPi.GPIO
+sudo pip3 install RPi.GPIO --break-system-packages
+
+# Ensure user is in correct groups
+sudo usermod -a -G dialout,gpio $USER
+
+# Set up udev rules for persistent permissions
+echo 'SUBSYSTEM=="gpio", KERNEL=="gpiochip*", GROUP="gpio", MODE="0660"' | sudo tee /etc/udev/rules.d/90-gpio.rules
+echo 'SUBSYSTEM=="spidev", GROUP="dialout", MODE="0660"' | sudo tee -a /etc/udev/rules.d/90-gpio.rules
+sudo udevadm control --reload-rules && sudo udevadm trigger
+
+# Reboot
+sudo reboot
+
+# After reboot, run demo (may still need sudo on first run)
+sudo python3 demo.py
+```
+
+**For Raspberry Pi OS users**:
+
 1. **Check if GPIO chip devices exist:**
    ```bash
    ls -l /dev/gpiochip*
@@ -200,18 +348,32 @@ If you see errors like "Unable to load any default pin factory" even with sudo:
    sudo apt-get install -y python3-lgpio
    ```
 
-3. **Try running with pigpio instead:**
+3. **Try compiling and using pigpio instead:**
    ```bash
-   # Install and start pigpio daemon
-   sudo apt-get install -y pigpio python3-pigpio
-   sudo systemctl enable pigpiod
-   sudo systemctl start pigpiod
+   # Download and compile pigpio (not in Bookworm repos)
+   cd ~
+   wget https://github.com/joan2937/pigpio/archive/master.zip
+   unzip master.zip
+   cd pigpio-master
+   make
+   sudo make install
    
-   # Run demo with pigpio
-   sudo GPIOZERO_PIN_FACTORY=pigpio python3 demo.py
+   # Install Python bindings
+   sudo pip3 install pigpio --break-system-packages
+   
+   # Start daemon and run demo
+   sudo pigpiod
+   sudo GPIOZERO_PIN_FACTORY=pigpio python3 ~/waveshare_pi5_eInk_test/demo.py
    ```
 
-4. **Check kernel version:**
+4. **Or try RPi.GPIO (legacy but stable):**
+   ```bash
+   sudo apt-get install -y python3-rpi.gpio
+   # gpiozero will auto-detect and use it
+   sudo python3 demo.py
+   ```
+
+5. **Check kernel version:**
    ```bash
    uname -r
    ```
@@ -248,4 +410,10 @@ If the file doesn't exist, re-create the symlink or copy the library.
 
 ## Development Notes
 
-This project is developed on Windows and deployed to Raspberry Pi 5 over the network.
+This project is developed on macOS/Windows and deployed to Raspberry Pi 5 over the network.
+
+Tested on:
+- Raspberry Pi OS Bookworm (64-bit)
+- Ubuntu 24.04 LTS for Raspberry Pi (kernel 6.17+)
+
+**Ubuntu note**: Use RPi.GPIO instead of lgpio for best compatibility.

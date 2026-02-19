@@ -103,8 +103,16 @@ try:
     model = subprocess.check_output("cat /proc/device-tree/model 2>/dev/null || echo 'Unknown'", 
                                     shell=True, text=True).strip()
     print(f"   Model: {model}")
+    
+    # Detect OS
+    os_info = subprocess.check_output("cat /etc/os-release | grep '^NAME=' | cut -d= -f2", 
+                                      shell=True, text=True).strip().strip('"')
+    print(f"   OS: {os_info}")
+    is_ubuntu = "ubuntu" in os_info.lower()
+    print(f"   Detected Ubuntu: {is_ubuntu}")
 except Exception as e:
     print(f"   Error: {e}")
+    is_ubuntu = False
 print()
 
 # Recommendations
@@ -113,6 +121,27 @@ print("RECOMMENDATIONS")
 print("=" * 70)
 print()
 
+# Recommendations
+print("=" * 70)
+print("RECOMMENDATIONS")
+print("=" * 70)
+print()
+
+if is_ubuntu:
+    print("🐧 UBUNTU DETECTED - Use RPi.GPIO (lgpio is unreliable on Ubuntu)")
+    print()
+    print("• Install RPi.GPIO:")
+    print("  sudo pip3 install RPi.GPIO --break-system-packages")
+    print()
+    print("• Set up GPIO permissions:")
+    print("  sudo usermod -a -G dialout,gpio $USER")
+    print("  getent group gpio || sudo groupadd -f --system gpio")
+    print("  echo 'SUBSYSTEM==\"gpio\", KERNEL==\"gpiochip*\", GROUP=\"gpio\", MODE=\"0660\"' | sudo tee /etc/udev/rules.d/90-gpio.rules")
+    print("  echo 'SUBSYSTEM==\"spidev\", GROUP=\"dialout\", MODE=\"0660\"' | sudo tee -a /etc/udev/rules.d/90-gpio.rules")
+    print("  sudo udevadm control --reload-rules && sudo udevadm trigger")
+    print("  sudo reboot")
+    print()
+
 if not is_root:
     print("• Run this script with sudo to access GPIO devices:")
     print("  sudo python3 diagnose_gpio.py")
@@ -120,20 +149,32 @@ if not is_root:
 
 if "spidev0.0" not in spi_devices:
     print("• Enable SPI interface:")
-    print("  sudo raspi-config → Interface Options → SPI → Enable")
+    if is_ubuntu:
+        print("  echo 'dtparam=spi=on' | sudo tee -a /boot/firmware/config.txt")
+    else:
+        print("  sudo raspi-config → Interface Options → SPI → Enable")
     print("  sudo reboot")
     print()
 
-if "lgpio" not in sys.modules:
-    print("• Install lgpio:")
+if not is_ubuntu and "lgpio" not in sys.modules:
+    print("• Install lgpio (Raspberry Pi OS):")
     print("  sudo apt-get install -y python3-lgpio")
     print()
 
-print("• If lgpio continues to fail, try pigpio:")
-print("  sudo apt-get install -y pigpio python3-pigpio")
-print("  sudo systemctl enable pigpiod")
-print("  sudo systemctl start pigpiod")
-print("  sudo GPIOZERO_PIN_FACTORY=pigpio python3 demo.py")
-print()
+if not is_ubuntu:
+    print("• If lgpio continues to fail, compile pigpio from source:")
+    print("  cd ~")
+    print("  wget https://github.com/joan2937/pigpio/archive/master.zip")
+    print("  unzip master.zip && cd pigpio-master")
+    print("  make && sudo make install")
+    print("  sudo pip3 install pigpio --break-system-packages")
+    print("  sudo pigpiod")
+    print("  sudo GPIOZERO_PIN_FACTORY=pigpio python3 demo.py")
+    print()
+
+    print("• Or try RPi.GPIO (legacy but stable on Pi 5):")
+    print("  sudo apt-get install -y python3-rpi.gpio")
+    print("  sudo python3 demo.py")
+    print()
 
 print("=" * 70)
