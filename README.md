@@ -28,14 +28,48 @@ ls /dev/spi*
 
 ### 2. Install Python dependencies and lgpio library
 
-**Raspberry Pi 5 / Bookworm**: Use the system lgpio package instead of compiling from source:
+**Raspberry Pi 5 / Bookworm**: Install required packages:
 
 ```bash
 sudo apt-get update
 sudo apt-get install -y python3-lgpio python3-pip python3-pil python3-numpy python3-gpiozero
 
-# Verify lgpio is installed
+# Install spidev for SPI communication
+sudo pip3 install spidev --break-system-packages
+
+# Verify lgpio is working
 python3 -c "import lgpio; print('lgpio imported successfully')"
+```
+
+**If you get GPIO errors even with sudo**, the lgpio library may need reinstallation:
+
+```bash
+# Remove and reinstall lgpio
+sudo apt-get remove -y python3-lgpio
+sudo apt-get install -y python3-lgpio
+
+# Check GPIO chip access
+ls -l /dev/gpiochip*
+
+# Verify the current user has GPIO access
+groups | grep gpio || echo "User not in gpio group"
+
+# Add user to gpio group if needed (then reboot)
+sudo usermod -a -G gpio $USER
+```
+
+**Alternative: Use pigpio** (if lgpio continues to fail):
+
+```bash
+# Install pigpio daemon
+sudo apt-get install -y pigpio python3-pigpio
+
+# Enable and start pigpiod service
+sudo systemctl enable pigpiod
+sudo systemctl start pigpiod
+
+# Set gpiozero to use pigpio
+export GPIOZERO_PIN_FACTORY=pigpio
 ```
 
 **Older Raspberry Pi models**: If you need to compile lg from source:
@@ -48,11 +82,6 @@ sed -i 's/^CFLAGS\s*=.*/CFLAGS = -O3 -Wall -pthread -fpic -Wno-incompatible-poin
 make
 sudo make install
 cd ..
-```
-
-```bash
-# Install spidev for SPI communication
-sudo pip3 install spidev --break-system-packages
 ```
 
 ### 4. Clone Waveshare e-Paper library
@@ -85,9 +114,11 @@ pip3 install -r requirements.txt --break-system-packages
 
 ## Running the Demo
 
+⚠️ **Important**: The demo requires root privileges to access GPIO pins.
+
 ```bash
 cd ~/waveshare_pi5_eInk_test
-python3 demo.py
+sudo python3 demo.py
 ```
 
 The demo will display several test patterns:
@@ -124,19 +155,90 @@ waveshare_pi5_eInk_test/
 │       └── epdconfig.py
 ├── assets/
 │   └── (optional test images)
-└── demo.py                     ← main demo script
+├── demo.py                     ← main demo script
+└── diagnose_gpio.py            ← GPIO diagnostics tool
 ```
 
 ## Testing Checklist
 
 - [ ] SPI enabled (`ls /dev/spi*` shows spidev0.0)
+- [ ] GPIO chips accessible (`ls -l /dev/gpiochip*` shows devices)
 - [ ] HAT seated correctly on 40-pin header
-- [ ] lg library installed
+- [ ] lgpio library installed and working
 - [ ] Python dependencies installed
 - [ ] Waveshare library linked/copied to `lib/waveshare_epd`
-- [ ] `python3 -c "from waveshare_epd import epd7in5_V2"` imports without error
+- [ ] `python3 -c "from waveshare_epd import epd7in5_V2"` imports without error (may need sudo)
 - [ ] `demo.py` runs end-to-end and display shows all test screens
 - [ ] Display enters sleep mode after demo
+
+## Troubleshooting
+
+### Quick Diagnosis
+
+Run the diagnostic script to identify configuration issues:
+
+```bash
+cd ~/waveshare_pi5_eInk_test
+sudo python3 diagnose_gpio.py
+```
+
+This will check SPI, GPIO chips, Python packages, and pin factories, then provide specific recommendations.
+
+### GPIO Errors ("BadPinFactory" or "can not open gpiochip")
+
+If you see errors like "Unable to load any default pin factory" even with sudo:
+
+1. **Check if GPIO chip devices exist:**
+   ```bash
+   ls -l /dev/gpiochip*
+   ```
+   Should show `/dev/gpiochip0` and possibly `/dev/gpiochip4`.
+
+2. **Reinstall lgpio:**
+   ```bash
+   sudo apt-get remove -y python3-lgpio
+   sudo apt-get install -y python3-lgpio
+   ```
+
+3. **Try running with pigpio instead:**
+   ```bash
+   # Install and start pigpio daemon
+   sudo apt-get install -y pigpio python3-pigpio
+   sudo systemctl enable pigpiod
+   sudo systemctl start pigpiod
+   
+   # Run demo with pigpio
+   sudo GPIOZERO_PIN_FACTORY=pigpio python3 demo.py
+   ```
+
+4. **Check kernel version:**
+   ```bash
+   uname -r
+   ```
+   Should be 6.1 or higher for Pi 5. Update if needed:
+   ```bash
+   sudo apt-get update
+   sudo apt-get full-upgrade
+   sudo reboot
+   ```
+
+### SPI Not Working
+
+If SPI devices don't appear:
+```bash
+sudo raspi-config
+# Interface Options → SPI → Enable
+sudo reboot
+```
+
+### Import Errors
+
+If you get "No module named 'waveshare_epd'":
+```bash
+cd ~/waveshare_pi5_eInk_test
+ls -l lib/waveshare_epd/epd7in5_V2.py
+```
+If the file doesn't exist, re-create the symlink or copy the library.
 
 ## References
 

@@ -25,7 +25,22 @@ from typing import Tuple
 # Add lib directory to path to import waveshare_epd
 sys.path.insert(0, './lib')
 
-from waveshare_epd import epd7in5_V2 as epd_driver
+try:
+    from waveshare_epd import epd7in5_V2 as epd_driver
+except Exception as e:
+    error_msg = str(e)
+    if "BadPinFactory" in type(e).__name__ or "BadPinFactory" in error_msg or "gpiochip" in error_msg or "gpiomem" in error_msg:
+        print("\n" + "=" * 60)
+        print("ERROR: GPIO Access Denied")
+        print("=" * 60)
+        print("\nThis script requires root privileges to access GPIO pins.")
+        print("Please run the script with sudo:\n")
+        print("    sudo python3 demo.py\n")
+        print("=" * 60 + "\n")
+        sys.exit(1)
+    else:
+        raise
+
 from PIL import Image, ImageDraw, ImageFont
 
 # Display constants
