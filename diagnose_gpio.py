@@ -128,10 +128,10 @@ print("=" * 70)
 print()
 
 if is_ubuntu:
-    print("🐧 UBUNTU DETECTED - Use RPi.GPIO (lgpio is unreliable on Ubuntu)")
+    print("🐧 UBUNTU DETECTED - Use rpi-lgpio (RPi.GPIO compatible with Pi 5 support)")
     print()
-    print("• Install RPi.GPIO:")
-    print("  sudo pip3 install RPi.GPIO --break-system-packages")
+    print("• Install rpi-lgpio:")
+    print("  sudo pip3 install rpi-lgpio --break-system-packages")
     print()
     print("• Set up GPIO permissions:")
     print("  sudo usermod -a -G dialout,gpio $USER")
@@ -172,8 +172,8 @@ if not is_ubuntu:
     print("  sudo GPIOZERO_PIN_FACTORY=pigpio python3 demo.py")
     print()
 
-    print("• Or try RPi.GPIO (legacy but stable on Pi 5):")
-    print("  sudo apt-get install -y python3-rpi.gpio")
+    print("• Or try rpi-lgpio (recommended for Pi 5):")
+    print("  sudo pip3 install rpi-lgpio --break-system-packages")
     print("  sudo python3 demo.py")
     print()
 

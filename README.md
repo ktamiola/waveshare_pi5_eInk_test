@@ -6,17 +6,24 @@ Supports both **Raspberry Pi OS (Bookworm)** and **Ubuntu 24.04+** on Raspberry 
 
 ## Quick Start for Ubuntu
 
-If you're running Ubuntu on Raspberry Pi 5 (like Ubuntu 24.04 with kernel 6.17+), follow this streamlined setup:
+If you're running Ubuntu on Raspberry Pi 5 (like Ubuntu 24.04 with kernel 6.17+), you can use the automated setup script:
+
+```bash
+cd ~/waveshare_pi5_eInk_test
+sudo bash setup_ubuntu.sh
+```
+
+Or, follow the manual steps below:
 
 ```bash
 # 1. Enable SPI
 echo "dtparam=spi=on" | sudo tee -a /boot/firmware/config.txt
 sudo reboot
 
-# 2. Install dependencies (use RPi.GPIO, lgpio is problematic on Ubuntu)
+# 2. Install dependencies (use rpi-lgpio for Pi 5 compatibility)
 sudo apt-get update
 sudo apt-get install -y python3-pip python3-pil python3-numpy python3-gpiozero python3-dev git
-sudo pip3 install RPi.GPIO spidev --break-system-packages
+sudo pip3 install rpi-lgpio spidev --break-system-packages
 
 # 3. Set up GPIO permissions
 sudo usermod -a -G dialout,gpio $USER
@@ -100,16 +107,16 @@ sudo pip3 install spidev --break-system-packages
 python3 -c "import lgpio; print('lgpio imported successfully')"
 ```
 
-**🐧 Ubuntu 24.04+ (Recommended: Use RPi.GPIO):**
+**🐧 Ubuntu 24.04+ (Recommended: Use rpi-lgpio):**
 
-On Ubuntu, lgpio is often problematic. Use RPi.GPIO instead:
+On Ubuntu, use `rpi-lgpio` - a drop-in replacement for RPi.GPIO with Pi 5 support:
 
 ```bash
 sudo apt-get update
 sudo apt-get install -y python3-pip python3-pil python3-numpy python3-gpiozero python3-dev
 
-# Install RPi.GPIO (works reliably on Ubuntu + Pi 5)
-sudo pip3 install RPi.GPIO --break-system-packages
+# Install rpi-lgpio (RPi.GPIO compatible, works on Pi 5)
+sudo pip3 install rpi-lgpio --break-system-packages
 
 # Install spidev
 sudo pip3 install spidev --break-system-packages
@@ -142,7 +149,7 @@ sudo reboot
 After reboot, verify:
 ```bash
 groups | grep -E 'gpio|dialout'  # Should show both groups
-python3 -c "import RPi.GPIO; print('RPi.GPIO imported successfully')"
+python3 -c "import RPi.GPIO; print('rpi-lgpio imported successfully')"
 ```
 
 **If you get GPIO errors even with sudo** (Raspberry Pi OS only):
@@ -189,13 +196,13 @@ sudo systemctl enable pigpiod 2>/dev/null || echo "Add to rc.local instead"
 sudo GPIOZERO_PIN_FACTORY=pigpio python3 demo.py
 ```
 
-**Option B: Use RPi.GPIO (legacy, but stable)**:
+**Option B: Use rpi-lgpio (recommended for Pi 5)**:
 
 ```bash
-# Install RPi.GPIO
-sudo apt-get install -y python3-rpi.gpio
+# Install rpi-lgpio - drop-in replacement for RPi.GPIO with Pi 5 support
+sudo pip3 install rpi-lgpio --break-system-packages
 
-# gpiozero will automatically use RPi.GPIO if available
+# gpiozero will automatically use it via RPi.GPIO compatibility layer
 ```
 
 **Older Raspberry Pi models**: If you need to compile lg from source:
@@ -282,7 +289,8 @@ waveshare_pi5_eInk_test/
 ├── assets/
 │   └── (optional test images)
 ├── demo.py                     ← main demo script
-└── diagnose_gpio.py            ← GPIO diagnostics tool
+├── diagnose_gpio.py            ← GPIO diagnostics tool
+└── setup_ubuntu.sh             ← automated setup for Ubuntu
 ```
 
 ## Testing Checklist
@@ -314,10 +322,10 @@ This will check SPI, GPIO chips, Python packages, and pin factories, then provid
 
 If you see errors like "Unable to load any default pin factory" even with sudo:
 
-**🐧 For Ubuntu users**: Use RPi.GPIO (most reliable):
+**🐧 For Ubuntu users**: Use rpi-lgpio (most reliable on Pi 5):
 ```bash
-# Install RPi.GPIO
-sudo pip3 install RPi.GPIO --break-system-packages
+# Install rpi-lgpio (drop-in RPi.GPIO replacement with Pi 5 support)
+sudo pip3 install rpi-lgpio --break-system-packages
 
 # Ensure user is in correct groups
 sudo usermod -a -G dialout,gpio $USER
@@ -366,9 +374,9 @@ sudo python3 demo.py
    sudo GPIOZERO_PIN_FACTORY=pigpio python3 ~/waveshare_pi5_eInk_test/demo.py
    ```
 
-4. **Or try RPi.GPIO (legacy but stable):**
+4. **Or try rpi-lgpio (recommended for Pi 5):**
    ```bash
-   sudo apt-get install -y python3-rpi.gpio
+   sudo pip3 install rpi-lgpio --break-system-packages
    # gpiozero will auto-detect and use it
    sudo python3 demo.py
    ```
@@ -416,4 +424,4 @@ Tested on:
 - Raspberry Pi OS Bookworm (64-bit)
 - Ubuntu 24.04 LTS for Raspberry Pi (kernel 6.17+)
 
-**Ubuntu note**: Use RPi.GPIO instead of lgpio for best compatibility.
+**Ubuntu note**: Use `rpi-lgpio` instead of the standard RPi.GPIO library. It's a drop-in replacement with Raspberry Pi 5 support.
