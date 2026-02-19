@@ -1,0 +1,7 @@
+# Python dependencies for Waveshare 7.5" e-Paper demo
+# Install on Raspberry Pi with: pip3 install -r requirements.txt --break-system-packages
+
+Pillow>=10.0.0
+spidev>=3.5
+gpiozero>=1.6.2
+numpy>=1.24.0
