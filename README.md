@@ -26,18 +26,32 @@ ls /dev/spi*
 # Should show: /dev/spidev0.0 and /dev/spidev0.1
 ```
 
-### 2. Install lg library (required on Bookworm / RPi 5)
+### 2. Install Python dependencies and lgpio library
+
+**Raspberry Pi 5 / Bookworm**: Use the system lgpio package instead of compiling from source:
+
+```bash
+sudo apt-get update
+sudo apt-get install -y python3-lgpio python3-pip python3-pil python3-numpy python3-gpiozero
+
+# Verify lgpio is installed
+python3 -c "import lgpio; print('lgpio imported successfully')"
+```
+
+**Older Raspberry Pi models**: If you need to compile lg from source:
 ```bash
 wget https://github.com/joan2937/lg/archive/master.zip
 unzip master.zip && cd lg-master
-make && sudo make install
+
+# Patch Makefile for GCC 14+
+sed -i 's/^CFLAGS\s*=.*/CFLAGS = -O3 -Wall -pthread -fpic -Wno-incompatible-pointer-types/' Makefile
+make
+sudo make install
 cd ..
 ```
 
-### 3. Install Python dependencies
 ```bash
-sudo apt-get update
-sudo apt-get install -y python3-pip python3-pil python3-numpy python3-gpiozero
+# Install spidev for SPI communication
 sudo pip3 install spidev --break-system-packages
 ```
 
